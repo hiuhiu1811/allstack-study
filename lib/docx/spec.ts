@@ -78,7 +78,7 @@ export function normalizeSpec(input: unknown): FormatSpec {
   const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const d = DEFAULT_SPEC;
   const font = typeof o.font === "string" && o.font.trim() ? o.font.trim().slice(0, 60) : d.font;
-  const sep = typeof o.captionSep === "string" && [":", ".", "-", "–"].includes(o.captionSep.trim()) ? o.captionSep.trim() : d.captionSep;
+  const sep = typeof o.captionSep === "string" && [":", "."].includes(o.captionSep.trim()) ? o.captionSep.trim() : d.captionSep;
   return {
     marginLeft: num(o.marginLeft, d.marginLeft, 0, 8),
     marginRight: num(o.marginRight, d.marginRight, 0, 8),
