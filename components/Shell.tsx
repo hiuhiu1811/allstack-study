@@ -7,9 +7,9 @@ import { store } from "@/lib/store.ts";
 import { useAuth } from "./AuthProvider.tsx";
 
 const AREAS = [
-  { href: "/", label: "Cá nhân", match: (p: string) => !p.startsWith("/sap-co") },
+  { href: "/", label: "Cá nhân", match: (p: string) => !p.startsWith("/sap-co") && !p.startsWith("/cong-cu") },
   { href: "/sap-co?k=nhom", label: "Nhóm", match: () => false },
-  { href: "/sap-co?k=congcu", label: "Công cụ", match: () => false },
+  { href: "/cong-cu", label: "Công cụ", match: (p: string) => p.startsWith("/cong-cu") },
   { href: "/sap-co?k=khoahoc", label: "Khóa học", match: () => false },
 ];
 
@@ -21,7 +21,14 @@ const SUB: { href: string; label: string; soon?: boolean }[] = [
   { href: "/pomodoro", label: "Pomodoro" },
 ];
 
-const PUBLIC = ["/dang-nhap", "/sap-co"];
+// Menu con của khu Công cụ
+const TOOL_SUB: { href: string; label: string; soon?: boolean }[] = [
+  { href: "/cong-cu/tieu-luan", label: "Tiểu luận, khóa luận" },
+  { href: "/cong-cu/van-ban", label: "Văn bản hành chính", soon: true },
+];
+
+// Không cần đăng nhập
+const PUBLIC = ["/dang-nhap", "/sap-co", "/cong-cu"];
 
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
@@ -96,7 +103,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
         {showSub && (
           <nav className="subnav">
-            {SUB.map((s) => (
+            {(path.startsWith("/cong-cu") ? TOOL_SUB : SUB).map((s) => (
               <Link key={s.label} href={s.href} className={(path === s.href || (s.href !== "/" && path.startsWith(s.href)) ? "on" : "") + (s.soon ? " soon" : "")}>
                 {s.label}
               </Link>
