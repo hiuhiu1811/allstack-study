@@ -7,8 +7,8 @@ import { store } from "@/lib/store.ts";
 import { useAuth } from "./AuthProvider.tsx";
 
 const AREAS = [
-  { href: "/", label: "Cá nhân", match: (p: string) => !p.startsWith("/sap-co") && !p.startsWith("/cong-cu") },
-  { href: "/sap-co?k=nhom", label: "Nhóm", match: () => false },
+  { href: "/", label: "Cá nhân", match: (p: string) => !p.startsWith("/sap-co") && !p.startsWith("/cong-cu") && !p.startsWith("/nhom") },
+  { href: "/nhom", label: "Nhóm", match: (p: string) => p.startsWith("/nhom") },
   { href: "/cong-cu", label: "Công cụ", match: (p: string) => p.startsWith("/cong-cu") },
   { href: "/sap-co?k=khoahoc", label: "Khóa học", match: () => false },
 ];
@@ -27,6 +27,22 @@ const TOOL_SUB: { href: string; label: string; soon?: boolean }[] = [
   { href: "/cong-cu/van-ban", label: "Văn bản hành chính", soon: true },
 ];
 
+// Menu con của khu Nhóm: trong một nhóm thì có các trang con của nhóm đó
+function groupSub(path: string): { href: string; label: string; soon?: boolean; exact?: boolean }[] {
+  const id = /^\/nhom\/([^/]+)/.exec(path)?.[1];
+  if (!id || id === "tham-gia") return [{ href: "/nhom", label: "Nhóm của tôi", exact: true }];
+  const base = "/nhom/" + id;
+  return [
+    { href: "/nhom", label: "← Nhóm của tôi", exact: true },
+    { href: base, label: "Tổng quan", exact: true },
+    { href: base + "/phan-cong", label: "Phân công" },
+    { href: base + "/lich-hop", label: "Lịch họp" },
+    { href: base + "/dong-gop", label: "Đóng góp", soon: true },
+  ];
+}
+
+const AFTER_LOGIN = "allstack_after_login";
+
 // Không cần đăng nhập
 const PUBLIC = ["/dang-nhap", "/sap-co", "/cong-cu"];
 
@@ -40,8 +56,20 @@ export function Shell({ children }: { children: ReactNode }) {
   const needLogin = !demo && !loading && !user && !isPublic;
 
   useEffect(() => {
-    if (needLogin) router.replace("/dang-nhap");
-  }, [needLogin, router]);
+    if (!needLogin) return;
+    // Mở link mời nhóm khi chưa đăng nhập: nhớ link để quay lại sau khi đăng nhập
+    if (path.startsWith("/nhom/tham-gia/")) localStorage.setItem(AFTER_LOGIN, path);
+    router.replace("/dang-nhap");
+  }, [needLogin, router, path]);
+
+  useEffect(() => {
+    if (!user) return;
+    const back = localStorage.getItem(AFTER_LOGIN);
+    if (back) {
+      localStorage.removeItem(AFTER_LOGIN);
+      if (back !== path) router.replace(back);
+    }
+  }, [user, path, router]);
 
   // Chỉ quản trị viên mới thấy mục tải âm thanh/ảnh
   useEffect(() => {
@@ -103,8 +131,8 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
         {showSub && (
           <nav className="subnav">
-            {(path.startsWith("/cong-cu") ? TOOL_SUB : SUB).map((s) => (
-              <Link key={s.label} href={s.href} className={(path === s.href || (s.href !== "/" && path.startsWith(s.href)) ? "on" : "") + (s.soon ? " soon" : "")}>
+            {(path.startsWith("/cong-cu") ? TOOL_SUB : path.startsWith("/nhom") ? groupSub(path) : SUB).map((s: { href: string; label: string; soon?: boolean; exact?: boolean }) => (
+              <Link key={s.label} href={s.href} className={(path === s.href || (!s.exact && s.href !== "/" && path.startsWith(s.href)) ? "on" : "") + (s.soon ? " soon" : "")}>
                 {s.label}
               </Link>
             ))}

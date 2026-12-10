@@ -9,6 +9,8 @@ import { addDays, formatVN, toIso, ymd } from "@/lib/dates.ts";
 import { daysOf, timeLabel } from "@/lib/events.ts";
 import { store } from "@/lib/store.ts";
 import { formatMinutes, minutesOnDay } from "@/lib/pomodoro.ts";
+import { groups as groupStore, type MyTask } from "@/lib/group-store.ts";
+import { isLate, STATUS_LABEL } from "@/lib/groups.ts";
 import { KIND_CLASS, KIND_LABEL, type CalEvent } from "@/lib/types.ts";
 
 export default function TodayPage() {
@@ -18,9 +20,13 @@ export default function TodayPage() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [q, setQ] = useState("");
   const [studied, setStudied] = useState(0);
+  const [tasks, setTasks] = useState<MyTask[]>([]);
 
   const load = useCallback(async () => {
     setEvents(await store.listEvents(toIso(today, null), toIso(addDays(today, 8), null)).catch(() => []));
+    // Việc nhóm được giao cho tôi: chưa xong, hạn trong 7 ngày tới hoặc đã trễ
+    const mine = await groupStore.myTasks(undefined, addDays(today, 7)).catch(() => []);
+    setTasks(mine.filter((t) => t.status !== "done"));
   }, [today]);
   useEffect(() => {
     load();
@@ -58,6 +64,20 @@ export default function TodayPage() {
           {deadlines.length === 0 ? <div className="muted">Không có hạn nộp nào.</div> : <ul className="todo">{deadlines.map((e) => <Row key={e.id} e={e} showDate />)}</ul>}
         </div>
       </div>
+      {tasks.length > 0 && (
+        <div className="card" style={{ marginTop: 12 }}>
+          <h2>Việc nhóm được giao cho bạn</h2>
+          <ul className="todo">
+            {tasks.map((t) => (
+              <li key={t.id} className="evrow" onClick={() => router.push(`/nhom/${t.group_id}/phan-cong?cua-toi=1`)}>
+                <span className="time">{t.due_date ? (t.due_date === today ? "Hôm nay" : formatVN(t.due_date).replace(/\/\d{4}$/, "")) : ""}</span>
+                <span style={{ flex: 1 }}>{t.title || "(chưa đặt tên)"} <span className="muted">· {t.group_name}</span></span>
+                {isLate(t, today) ? <span className="tag t-late">Trễ hạn</span> : <span className="tag">{STATUS_LABEL[t.status]}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="muted" style={{ marginTop: 10 }}>
         ⏱ Hôm nay đã học {studied} phút{studied >= 60 ? ` (${formatMinutes(studied)})` : ""}. <Link href="/pomodoro">Mở Pomodoro →</Link>
       </div>

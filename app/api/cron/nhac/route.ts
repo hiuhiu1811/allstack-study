@@ -1,11 +1,12 @@
-// Quét và gửi nhắc việc. Supabase (pg_cron) gọi route này mỗi 5 phút, kèm "Authorization: Bearer <CRON_SECRET>".
+// Quét và gửi nhắc việc (lịch cá nhân, tóm tắt buổi sáng, hạn việc nhóm). Supabase (pg_cron) gọi route này mỗi 5 phút, kèm "Authorization: Bearer <CRON_SECRET>".
 import { digestDue, digestText, dueReminders, eventsOnDate, reminderText } from "@/lib/remind.ts";
 import { getProfile, sendReminder, type Profile } from "@/lib/notify.ts";
 import { safeEqual } from "@/lib/server-auth.ts";
 import { admin, adminConfigured } from "@/lib/supabase-admin.ts";
 import { addDays } from "@/lib/dates.ts";
-import { safeTz, startOfDayIso } from "@/lib/tz.ts";
+import { dateIn, safeTz, startOfDayIso } from "@/lib/tz.ts";
 import type { CalEvent } from "@/lib/types.ts";
+import { dueTaskReminders, lateNoticeDue, lateText, memberName, taskReminderText, type GroupTask } from "@/lib/groups.ts";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -21,7 +22,7 @@ async function run(req: Request) {
 
   const sb = admin();
   const now = Date.now();
-  const summary = { events: 0, digests: 0, errors: [] as string[] };
+  const summary = { events: 0, digests: 0, tasks: 0, late: 0, errors: [] as string[] };
   const profiles = new Map<string, Profile | null>();
   const profileOf = async (id: string) => {
     if (!profiles.has(id)) profiles.set(id, await getProfile(id));
@@ -79,7 +80,58 @@ async function run(req: Request) {
     }
   }
 
-  // 3. Dọn dữ liệu cũ
+  // 3. Nhắc hạn việc nhóm (phần Nhóm) và báo trễ hạn cho người làm + trưởng nhóm
+  const day0 = new Date(now).toISOString().slice(0, 10);
+  const { data: tks, error: tErr } = await sb
+    .from("group_tasks").select("id,group_id,title,assignee_id,due_date,status,remind")
+    .neq("status", "done").not("assignee_id", "is", null)
+    .gte("due_date", addDays(day0, -3)).lte("due_date", addDays(day0, 4))
+    .limit(2000);
+  if (tErr && !/does not exist|schema cache/i.test(tErr.message)) summary.errors.push("group_tasks: " + tErr.message);
+  const tasks = (tks ?? []) as GroupTask[];
+  if (tasks.length) {
+    const gids = [...new Set(tasks.map((t) => t.group_id))];
+    const [{ data: gs }, { data: ms }] = await Promise.all([
+      sb.from("groups").select("id,name").in("id", gids),
+      sb.from("group_members").select("group_id,user_id,role,display_name,email").in("group_id", gids),
+    ]);
+    const gName = new Map((gs ?? []).map((g) => [g.id as string, g.name as string]));
+    const members = (ms ?? []) as { group_id: string; user_id: string; role: string; display_name: string; email: string }[];
+    // Gửi một lần cho mỗi (người nhận, khóa). Lỗi kênh gửi thì bỏ giữ chỗ để lượt sau thử lại.
+    const send = async (userId: string, kind: string, ref: string, text: (tz: string) => string, subject: string) => {
+      const claim = await sb.from("reminder_log").insert({ user_id: userId, kind, ref }).select("id").maybeSingle();
+      if (claim.error || !claim.data) return false;
+      const p = await profileOf(userId);
+      if (!p) return false;
+      const r = await sendReminder(userId, text(safeTz(p.timezone)), { subject, profile: p });
+      if (!r.sent && r.attempted) {
+        await sb.from("reminder_log").delete().eq("id", claim.data.id);
+        summary.errors.push(`${kind} ${ref}: ${r.errors.join("; ")}`);
+      }
+      return r.sent;
+    };
+    for (const t of tasks) {
+      // Chỉ thành viên còn trong nhóm mới được nhắc
+      const assignee = members.find((m) => m.group_id === t.group_id && m.user_id === t.assignee_id);
+      if (!assignee) continue;
+      const group = gName.get(t.group_id) ?? "";
+      const p = await profileOf(assignee.user_id);
+      const tz = safeTz(p?.timezone);
+      for (const r of dueTaskReminders(t, tz, now)) {
+        if (await send(assignee.user_id, "task", r.ref, (z) => taskReminderText(t, group, dateIn(now, z)), `Nhắc việc nhóm: ${t.title}`)) summary.tasks++;
+      }
+      if (lateNoticeDue(t, tz, now)) {
+        const leaders = members.filter((m) => m.group_id === t.group_id && m.role === "leader" && m.user_id !== assignee.user_id);
+        const ref = `${t.id}|${t.due_date}`;
+        if (await send(assignee.user_id, "task_late", ref, () => lateText(t, group, memberName(assignee), false), `Trễ hạn: ${t.title}`)) summary.late++;
+        for (const l of leaders) {
+          if (await send(l.user_id, "task_late", ref, () => lateText(t, group, memberName(assignee), true), `Trễ hạn trong nhóm ${group}`)) summary.late++;
+        }
+      }
+    }
+  }
+
+  // 4. Dọn dữ liệu cũ
   const iso = (ms: number) => new Date(ms).toISOString();
   await sb.from("telegram_drafts").delete().lt("created_at", iso(now - 86400_000));
   await sb.from("telegram_link_codes").delete().lt("expires_at", iso(now));

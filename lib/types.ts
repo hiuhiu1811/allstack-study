@@ -17,6 +17,7 @@ export interface CalEvent {
   cancelled: boolean;
   done: boolean;
   series_id: string | null; // các buổi của cùng một sự kiện lặp có chung series_id
+  poll_id?: string | null; // buổi họp nhóm đã chốt từ cuộc vote giờ họp (phần Nhóm)
   created_at?: string;
 }
 
