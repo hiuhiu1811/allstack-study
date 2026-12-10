@@ -1,8 +1,9 @@
 # AllStack
 
 Website hỗ trợ học tập và công việc: lịch cá nhân, nhập lịch bằng chat (không dùng AI), biên bản họp, ghi chú.
-Có đăng nhập Google, hồ sơ/vai trò, nhắc việc qua email và Telegram, bot Telegram. Các phần Nhóm, Công cụ, Khóa học sẽ làm ở các giai đoạn sau.
-Công cụ Word: trình bày tiểu luận, khóa luận (không cần đăng nhập). Các phần Nhóm, Khóa học, Văn bản hành chính sẽ làm ở các giai đoạn sau.
+Có đăng nhập Google, hồ sơ/vai trò, nhắc việc qua email và Telegram, bot Telegram.
+Công cụ Word: trình bày tiểu luận, khóa luận (không cần đăng nhập).
+Khóa học: thư viện khóa học (khách xem được), đánh giá, bình luận, đề xuất, kiểm duyệt. Các phần Nhóm, Lộ trình học, Văn bản hành chính sẽ làm ở các giai đoạn sau.
 
 Web chạy tại: https://allstack-study.vercel.app
 
@@ -70,3 +71,23 @@ Biến môi trường mới (ghi chú cách lấy trong `.env.example`): `SUPABA
   file mẫu `tests/fixtures/` (tạo lại bằng `python3 tests/fixtures/tao-file-mau.py`).
 - Mẫu trường: bảng `word_templates` (ai cũng đọc, chỉ quản trị viên thêm/sửa). Chạy `supabase/04-cong-cu.sql`. Thêm mẫu trường mới trong Supabase > Table Editor > word_templates > Insert row:
   `name` = tên trường, `spec` = chép JSON của mẫu "Mặc định" rồi sửa số. Thông số thiếu/sai tự lấy mặc định.
+
+## Khóa học: thư viện, đánh giá, đề xuất, kiểm duyệt (/khoa-hoc)
+File SQL: chạy `supabase/05-khoa-hoc.sql` rồi `supabase/05b-khoa-hoc-mau.sql` (cần chạy `02-nen-tang.sql` trước). Chạy lại nhiều lần không sao.
+- **/khoa-hoc** (khách xem được): thẻ khóa học, lọc theo chủ đề/trình độ/chi phí/ngôn ngữ, tìm kiếm không cần gõ dấu, sắp xếp theo điểm/mới nhất/thời lượng.
+  Nút "Đến khóa học" mở link gốc ở tab mới; "Học khóa này" sang `/khoa-hoc/lo-trinh/moi?course=<id>` (phần 4B sẽ làm, hiện là trang chờ).
+  Web chỉ lưu thông tin và link, không lưu nội dung khóa học.
+- **Đánh giá**: 1–5 sao, mỗi người một đánh giá mỗi khóa, sửa/xóa được. Quy tắc nằm trong SQL (trigger/RLS) nên không lách được từ trình duyệt:
+  bình luận có từ cấm (bảng `banned_words`, khớp nguyên từ) hoặc có link thì chờ duyệt; bị 3 người báo cáo thì tự ẩn; tối đa 10 bình luận/giờ/người.
+  Điểm trung bình không tính đánh giá đang bị ẩn.
+- **/khoa-hoc/de-xuat**: dán link → `/api/link-preview` đọc `og:title`, `og:image`, mô tả (không AI, tối đa 5 giây, chặn địa chỉ mạng nội bộ) → điền sẵn form;
+  báo nếu link đã có (so sánh bỏ `https://`, `www.`, dấu `/` cuối). Đề xuất lưu ở trạng thái chờ duyệt, tối đa 20 khóa/ngày/người.
+- **/quan-tri/duyet** (quản trị viên và kiểm duyệt viên): tab Khóa học chờ duyệt (có nút "Duyệt tất cả"), Bình luận chờ duyệt, Bị báo cáo; nút Duyệt / Ẩn / Xóa.
+- **/quan-tri/nguoi-dung** (chỉ quản trị viên): nhập email để cấp quyền Quản trị viên hoặc Kiểm duyệt viên, thu hồi quyền; thêm/xóa từ cấm.
+  Không tự thu hồi quyền quản trị của chính mình được (tránh khóa mình ở ngoài).
+- Menu ảnh đại diện tự hiện "Kiểm duyệt nội dung" và "Người dùng và từ cấm" theo vai trò. Vai trò lấy từ hàm SQL `my_role()`; `is_moderator()` = kiểm duyệt viên hoặc quản trị viên.
+- Mã: `lib/courses.ts` (lọc, sắp xếp, chuẩn hóa link, kiểm tra bình luận: hàm thuần, giống quy tắc trong SQL), `lib/course-store.ts` (đọc/ghi),
+  `lib/link-preview.ts`, `components/CourseReviews.tsx`, `app/khoa-hoc/`, `app/quan-tri/`, test `tests/khoa-hoc.test.ts`.
+- Khóa mẫu: 33 khóa có thật trong `lib/course-seed.ts` (chế độ thử cũng hiện danh sách này). Sửa danh sách xong thì sinh lại file SQL:
+  `node --experimental-strip-types scripts/tao-khoa-hoc-mau.ts > supabase/05b-khoa-hoc-mau.sql`. Thời lượng là ước lượng; sửa trong Supabase > Table Editor > courses.
+- Chế độ thử: xem và lọc thư viện mẫu được; đánh giá, đề xuất, kiểm duyệt cần Supabase.
