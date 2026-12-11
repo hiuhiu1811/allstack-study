@@ -4,13 +4,16 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { store } from "@/lib/store.ts";
+import { courseStore, type Role } from "@/lib/course-store.ts";
 import { useAuth } from "./AuthProvider.tsx";
 
 const AREAS = [
   { href: "/", label: "Cá nhân", match: (p: string) => !p.startsWith("/sap-co") && !p.startsWith("/cong-cu") && !p.startsWith("/nhom") },
   { href: "/nhom", label: "Nhóm", match: (p: string) => p.startsWith("/nhom") },
+  { href: "/", label: "Cá nhân", match: (p: string) => !["/sap-co", "/cong-cu", "/khoa-hoc", "/quan-tri"].some((x) => p.startsWith(x)) },
+  { href: "/sap-co?k=nhom", label: "Nhóm", match: () => false },
   { href: "/cong-cu", label: "Công cụ", match: (p: string) => p.startsWith("/cong-cu") },
-  { href: "/sap-co?k=khoahoc", label: "Khóa học", match: () => false },
+  { href: "/khoa-hoc", label: "Khóa học", match: (p: string) => p.startsWith("/khoa-hoc") },
 ];
 
 const SUB: { href: string; label: string; soon?: boolean }[] = [
@@ -44,7 +47,35 @@ function groupSub(path: string): { href: string; label: string; soon?: boolean; 
 const AFTER_LOGIN = "allstack_after_login";
 
 // Không cần đăng nhập
+// Menu con của khu Khóa học
+const COURSE_SUB: { href: string; label: string; soon?: boolean }[] = [
+  { href: "/khoa-hoc", label: "Thư viện" },
+  { href: "/khoa-hoc/de-xuat", label: "Đề xuất khóa học" },
+  { href: "/khoa-hoc/lo-trinh", label: "Lộ trình của tôi", soon: true },
+];
+
+// Menu con của khu Quản trị, theo vai trò
+function adminSub(role: Role, mediaAdmin: boolean) {
+  const out: { href: string; label: string; soon?: boolean }[] = [];
+  if (role === "admin" || role === "moderator") out.push({ href: "/quan-tri/duyet", label: "Kiểm duyệt" });
+  if (role === "admin") out.push({ href: "/quan-tri/nguoi-dung", label: "Người dùng và từ cấm" });
+  if (mediaAdmin) out.push({ href: "/quan-tri/am-thanh", label: "Âm thanh và ảnh" });
+  return out;
+}
+
+/** Mục menu con đang mở: mục có đường dẫn khớp dài nhất. */
+function activeHref(path: string, items: { href: string }[]): string {
+  let best = "";
+  for (const s of items) {
+    const ok = path === s.href || (s.href !== "/" && path.startsWith(s.href + "/"));
+    if (ok && s.href.length > best.length) best = s.href;
+  }
+  return best;
+}
+
+// Không cần đăng nhập (PUBLIC_EXACT: chỉ đúng trang đó, không gồm trang con)
 const PUBLIC = ["/dang-nhap", "/sap-co", "/cong-cu"];
+const PUBLIC_EXACT = ["/khoa-hoc"];
 
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
@@ -52,7 +83,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const { user, loading, demo, signOut } = useAuth();
   const [menu, setMenu] = useState(false);
   const [admin, setAdmin] = useState(false);
-  const isPublic = PUBLIC.some((p) => path.startsWith(p));
+  const [role, setRole] = useState<Role>("guest");
+  const isPublic = PUBLIC.some((p) => path.startsWith(p)) || PUBLIC_EXACT.includes(path);
   const needLogin = !demo && !loading && !user && !isPublic;
 
   useEffect(() => {
@@ -73,8 +105,13 @@ export function Shell({ children }: { children: ReactNode }) {
 
   // Chỉ quản trị viên mới thấy mục tải âm thanh/ảnh
   useEffect(() => {
-    if (user && !demo) store.isAdmin().then(setAdmin).catch(() => setAdmin(false));
-    else setAdmin(false);
+    if (user && !demo) {
+      store.isAdmin().then(setAdmin).catch(() => setAdmin(false));
+      courseStore.myRole().then(setRole).catch(() => setRole("member"));
+    } else {
+      setAdmin(false);
+      setRole("guest");
+    }
   }, [user, demo]);
 
   useEffect(() => {
@@ -85,6 +122,11 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const name = demo ? "Chế độ thử" : user?.user_metadata?.full_name || user?.email || "";
   const showSub = !path.startsWith("/dang-nhap") && !path.startsWith("/sap-co");
+  const subItems = path.startsWith("/cong-cu") ? TOOL_SUB
+    : path.startsWith("/khoa-hoc") ? COURSE_SUB
+    : path.startsWith("/quan-tri") ? adminSub(role, admin)
+    : SUB;
+  const current = activeHref(path, subItems);
 
   return (
     <>
@@ -109,6 +151,8 @@ export function Shell({ children }: { children: ReactNode }) {
                 <div className="muted" style={{ padding: "6px 10px", fontSize: 12.5 }}>{name}</div>
                 <div className="sep" />
                 <Link href="/cai-dat" onClick={() => setMenu(false)}>⚙ Cài đặt và nhắc việc</Link>
+                {(role === "admin" || role === "moderator") && <Link href="/quan-tri/duyet" onClick={() => setMenu(false)}>🛡 Kiểm duyệt nội dung</Link>}
+                {role === "admin" && <Link href="/quan-tri/nguoi-dung" onClick={() => setMenu(false)}>👥 Người dùng và từ cấm</Link>}
                 {admin && <Link href="/quan-tri/am-thanh" onClick={() => setMenu(false)}>🎵 Quản trị âm thanh và ảnh</Link>}
                 {!demo && (
                   <>
@@ -133,6 +177,8 @@ export function Shell({ children }: { children: ReactNode }) {
           <nav className="subnav">
             {(path.startsWith("/cong-cu") ? TOOL_SUB : path.startsWith("/nhom") ? groupSub(path) : SUB).map((s: { href: string; label: string; soon?: boolean; exact?: boolean }) => (
               <Link key={s.label} href={s.href} className={(path === s.href || (!s.exact && s.href !== "/" && path.startsWith(s.href)) ? "on" : "") + (s.soon ? " soon" : "")}>
+            {subItems.map((s) => (
+              <Link key={s.label} href={s.href} className={(s.href === current ? "on" : "") + (s.soon ? " soon" : "")}>
                 {s.label}
               </Link>
             ))}
