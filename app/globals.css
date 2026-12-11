@@ -319,3 +319,21 @@
 .swatch{width:64px;height:44px;border-radius:6px;border:2px solid var(--line);cursor:pointer;color:#fff;font:inherit;font-size:11px;padding:0;display:grid;place-items:end center;text-shadow:0 1px 3px rgba(0,0,0,.7)}
 .swatch.on{border-color:var(--blue)}
 @media(max-width:560px){.pomo-clock{font-size:64px}}
+
+/* Khóa học (phần 4A) */
+.ccard{display:flex;flex-direction:column;gap:4px}
+.ccard.sel{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue) inset}
+.ccard .row{margin-top:auto !important;padding-top:4px}
+.thumb{overflow:hidden;text-align:center;padding:0 8px}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.cdesc{font-size:12.5px;color:#475467;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.filters input[type=text],.filters input:not([type]){margin-bottom:4px}
+.starpick{display:inline-flex;gap:2px}
+.starpick button{background:none;border:0;font-size:22px;line-height:1;color:#c9ced6;cursor:pointer;padding:0 2px}
+.starpick button.on{color:#e0a100}
+.myreview{background:#fafbfc;border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:13px}
+.wordlist{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.wordlist .tag{font-size:12.5px;padding:2px 4px 2px 9px}
+.wordlist button{background:none;border:0;color:var(--red);cursor:pointer;font:inherit;padding:0 3px}
+.frm .row input[type=radio],.frm .row input[type=checkbox]{width:auto}
+.frm .row label{display:inline-flex;align-items:center;gap:4px}
