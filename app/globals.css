@@ -320,6 +320,35 @@
 .swatch.on{border-color:var(--blue)}
 @media(max-width:560px){.pomo-clock{font-size:64px}}
 
+/* Nhóm: bảng phân công */
+table.tasks td.cell{cursor:text;min-width:90px}
+table.tasks td.cell:hover{background:#f7f9fc}
+table.tasks td.cell.editing{background:var(--blue-bg);padding:3px 4px}
+table.tasks td.cell input,table.tasks td.cell select{padding:4px 6px;font-size:13px;max-width:100%}
+table.tasks tr.late td:first-child{box-shadow:inset 3px 0 0 var(--red)}
+
+/* Nhóm: vote giờ họp */
+.vote-wrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;align-items:start}
+.vg{display:grid;grid-template-columns:48px repeat(7,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line);user-select:none;-webkit-user-select:none}
+.vg.paint{touch-action:pan-y}
+.vg>div,.vg>div>div{border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.vg .vh{background:#fbfcfd;font-size:12px;font-weight:600;color:var(--muted);text-align:center;padding:4px 2px;line-height:1.3}
+.vg .vt{background:#fbfcfd;font-size:11px;color:var(--muted);display:grid;place-items:center;height:28px}
+.vg .vc{height:28px;font-size:10.5px;display:grid;place-items:center;overflow:hidden;white-space:nowrap;background:#fff}
+.vg.paint .vc{cursor:crosshair}
+.vg .vc.free{background:#8fdcaf;color:#0b5a2b;font-weight:600}
+.vg .vc.maybe{background:#ffe08a;color:#7a5a00;font-weight:600}
+.vg .vc.busy{background:repeating-linear-gradient(45deg,#e4e7ec,#e4e7ec 4px,#f3f4f6 4px,#f3f4f6 8px);color:#7a808c}
+.vg .vc.final{box-shadow:inset 0 0 0 2px var(--blue)}
+.vg .vc.hl{box-shadow:inset 0 0 0 2px var(--orange)}
+ol.rank{list-style:none;padding:0;margin:0}
+ol.rank li{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;display:grid;gap:3px}
+ol.rank li:hover{border-color:var(--orange)}
+ol.rank li.chosen{border-color:var(--blue);background:var(--blue-bg)}
+.gtask{font-size:11px;border-radius:4px;padding:1px 4px;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--orange-bg);color:var(--orange);cursor:pointer}
+.gtask.late{background:var(--red);color:#fff}
+.gtask.done{text-decoration:line-through;opacity:.6}
+@media (max-width:860px){.vote-wrap{grid-template-columns:1fr}.vg .vc{font-size:0}}
 /* Khóa học (phần 4A) */
 .ccard{display:flex;flex-direction:column;gap:4px}
 .ccard.sel{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue) inset}

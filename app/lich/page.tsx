@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EventDialogs, type Dialog } from "@/components/EventDialogs.tsx";
 import { conflictIds } from "@/lib/conflicts.ts";
 import { addDays, diffDays, formatVN, isoDate, parseYmd, startOfWeek, toIso, WEEKDAY_SHORT, ymd } from "@/lib/dates.ts";
 import { daysOf, emptyDraft, moveToDate, timeLabel } from "@/lib/events.ts";
 import { store } from "@/lib/store.ts";
+import { groups as groupStore, type MyTask } from "@/lib/group-store.ts";
+import { isLate } from "@/lib/groups.ts";
 import { KIND_CLASS, KIND_LABEL, type CalEvent, type Note } from "@/lib/types.ts";
 
 type View = "month" | "week" | "gantt";
@@ -23,6 +26,8 @@ export default function CalendarPage() {
   const [pop, setPop] = useState<{ x: number; y: number; date: string } | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [err, setErr] = useState("");
+  const [tasks, setTasks] = useState<MyTask[]>([]); // việc nhóm được giao cho tôi (đọc từ group_tasks)
+  const router = useRouter();
 
   // Khoảng ngày đang hiển thị
   const [from, days] = useMemo((): [string, number] => {
@@ -43,6 +48,7 @@ export default function CalendarPage() {
       ]);
       setEvents(ev);
       setNotes(nt);
+      setTasks(await groupStore.myTasks(from, addDays(to, -1)).catch(() => []));
       setErr("");
     } catch (e) {
       setErr("Không tải được lịch: " + (e as Error).message);
@@ -60,6 +66,14 @@ export default function CalendarPage() {
   }, [events]);
   const clashes = useMemo(() => conflictIds(events), [events]);
   const notesOn = (d: string) => notes.filter((n) => n.date === d);
+  const tasksOn = (d: string) => tasks.filter((t) => t.due_date === d);
+  const openTask = (t: MyTask) => router.push(`/nhom/${t.group_id}/phan-cong?cua-toi=1`);
+  const TaskChip = ({ t }: { t: MyTask }) => (
+    <div className={"gtask" + (isLate(t, today) ? " late" : "") + (t.status === "done" ? " done" : "")}
+      title={`Hạn việc nhóm ${t.group_name}: ${t.title}`} onClick={(x) => { x.stopPropagation(); openTask(t); }}>
+      📌 {t.title || "(việc nhóm)"}
+    </div>
+  );
 
   const move = (step: number) => {
     if (view === "month") {
@@ -96,7 +110,7 @@ export default function CalendarPage() {
       </div>
       <div className="row muted" style={{ fontSize: 12, marginBottom: 8 }}>
         <span className="tag t-hop">Họp</span><span className="tag t-hoc">Học</span><span className="tag t-han">Hạn nộp</span><span className="tag t-cn">Cá nhân</span>
-        <span>📝 biên bản họp · 🗒 ghi chú · ⚠ trùng lịch · <span className="cancel-txt">gạch ngang</span> = đã hủy · ↻ lặp lại · kéo thả để dời ngày</span>
+        <span>📌 hạn việc nhóm · 📝 biên bản họp · 🗒 ghi chú · ⚠ trùng lịch · <span className="cancel-txt">gạch ngang</span> = đã hủy · ↻ lặp lại · kéo thả để dời ngày</span>
       </div>
       {err && <div className="err">{err}</div>}
 
@@ -151,6 +165,8 @@ export default function CalendarPage() {
                         </div>
                       ))}
                       {list.length > max && <div className="more">+{list.length - max} việc nữa</div>}
+                      {tasksOn(d).slice(0, view === "week" ? 20 : 2).map((t) => <TaskChip key={t.id} t={t} />)}
+                      {view !== "week" && tasksOn(d).length > 2 && <div className="more">+{tasksOn(d).length - 2} việc nhóm</div>}
                     </div>
                   );
                 })}
@@ -183,6 +199,19 @@ export default function CalendarPage() {
           <div className="row" style={{ marginTop: 8 }}>
             <button className="btn sm" onClick={() => setDialog({ type: "form", draft: emptyDraft(sel) })}>+ Thêm việc ngày này</button>
           </div>
+          {tasksOn(sel).length > 0 && (
+            <>
+              <h3>📌 Hạn việc nhóm</h3>
+              <ul className="todo">
+                {tasksOn(sel).map((t) => (
+                  <li key={t.id} className="evrow" onClick={() => openTask(t)}>
+                    <span style={{ flex: 1 }} className={t.status === "done" ? "done-txt" : ""}>{t.title || "(chưa đặt tên)"} <span className="muted">· {t.group_name}</span></span>
+                    {isLate(t, today) ? <span className="tag t-late">Trễ hạn</span> : <span className="tag">{t.status === "done" ? "Xong" : t.status === "doing" ? "Đang làm" : "Chưa làm"}</span>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {(byDay.get(sel) ?? []).some((e) => clashes.has(e.id)) && (
             <div className="warn" style={{ marginTop: 8 }}>⚠ Có việc trùng giờ trong ngày này.</div>
           )}

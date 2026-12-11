@@ -16,7 +16,7 @@ async function register(req: Request) {
   await tg("setMyCommands", { commands: [
     { command: "homnay", description: "Lịch hôm nay" },
     { command: "tuan", description: "Lịch 7 ngày tới" },
-    { command: "viec", description: "Việc nhóm" },
+    { command: "viec", description: "Việc nhóm được giao cho bạn" },
     { command: "help", description: "Hướng dẫn" },
   ] });
   return { bot: me.username, url };

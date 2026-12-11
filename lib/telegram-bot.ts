@@ -8,6 +8,7 @@ import { draftFromParsed, rowsFromDraft, type Draft } from "./draft.ts";
 import { draftSummary, editUrl, parseCallback, parseCommand } from "./bot.ts";
 import { findMilestones, parseEvent } from "./parser.ts";
 import { agendaText } from "./remind.ts";
+import { tasksText, type GroupTask } from "./groups.ts";
 import { admin } from "./supabase-admin.ts";
 import { downloadFile, sendTelegram, tg, type InlineButton } from "./telegram.ts";
 import { dateIn, safeTz, startOfDayIso, wallClockNow } from "./tz.ts";
@@ -35,7 +36,7 @@ const HELP =
   "Mình là bot lịch AllStack.\n\n" +
   "• Nhắn một câu như “mai 8h học nhóm Toán phòng 204”, mình đọc ra rồi bạn bấm Lưu.\n" +
   "• Gửi file Word (.docx) biên bản họp: mình lưu biên bản và liệt kê các mốc thời gian để bạn chọn đưa vào lịch.\n" +
-  "• /homnay: lịch hôm nay\n• /tuan: lịch 7 ngày tới\n• /viec: việc nhóm";
+  "• /homnay: lịch hôm nay\n• /tuan: lịch 7 ngày tới\n• /viec: việc nhóm được giao cho bạn";
 
 async function profileByChat(chatId: number): Promise<Prof | null> {
   const { data } = await admin().from("profiles").select("id,timezone").eq("telegram_chat_id", chatId).maybeSingle();
@@ -155,7 +156,14 @@ async function onDocx(chatId: number, doc: NonNullable<TgMessage["document"]>, p
 
 async function onCommand(chatId: number, cmd: string, prof: Prof) {
   const tz = prof.timezone;
-  if (cmd === "viec") return sendTelegram(chatId, "Chưa có việc nhóm.");
+  if (cmd === "viec") {
+    const { data, error } = await admin().from("group_tasks").select("title,due_date,status,group_id,groups(name)")
+      .eq("assignee_id", prof.id).neq("status", "done").order("due_date", { nullsFirst: false }).limit(30);
+    if (error) return sendTelegram(chatId, "Chưa đọc được việc nhóm. Thử lại sau nhé.");
+    const rows = ((data ?? []) as unknown as { title: string; due_date: string | null; status: GroupTask["status"]; groups: { name: string } | null }[])
+      .map((t) => ({ ...t, group_name: t.groups?.name ?? "" }));
+    return sendTelegram(chatId, tasksText(rows, dateIn(Date.now(), tz)));
+  }
   if (cmd === "homnay" || cmd === "tuan") {
     const days = cmd === "homnay" ? 1 : 7;
     const today = dateIn(Date.now(), tz);

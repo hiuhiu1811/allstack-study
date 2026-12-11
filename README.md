@@ -3,6 +3,7 @@
 Website hỗ trợ học tập và công việc: lịch cá nhân, nhập lịch bằng chat (không dùng AI), biên bản họp, ghi chú.
 Có đăng nhập Google, hồ sơ/vai trò, nhắc việc qua email và Telegram, bot Telegram.
 Công cụ Word: trình bày tiểu luận, khóa luận (không cần đăng nhập).
+Nhóm: tạo nhóm, mời bằng link/email, phân công việc có nhắc hạn, vote giờ họp. Các phần Đóng góp/Drive nhóm, Khóa học, Văn bản hành chính sẽ làm ở các giai đoạn sau.
 Khóa học: thư viện khóa học (khách xem được), đánh giá, bình luận, đề xuất, kiểm duyệt. Các phần Nhóm, Lộ trình học, Văn bản hành chính sẽ làm ở các giai đoạn sau.
 
 Web chạy tại: https://allstack-study.vercel.app
@@ -72,6 +73,20 @@ Biến môi trường mới (ghi chú cách lấy trong `.env.example`): `SUPABA
 - Mẫu trường: bảng `word_templates` (ai cũng đọc, chỉ quản trị viên thêm/sửa). Chạy `supabase/04-cong-cu.sql`. Thêm mẫu trường mới trong Supabase > Table Editor > word_templates > Insert row:
   `name` = tên trường, `spec` = chép JSON của mẫu "Mặc định" rồi sửa số. Thông số thiếu/sai tự lấy mặc định.
 
+## Nhóm: phân công việc, vote giờ họp (/nhom)
+File SQL: `supabase/06-nhom.sql` (chạy một lần, chạy lại không sao; cần chạy `schema.sql` và `02-nen-tang.sql` trước).
+Tạo bảng `groups`, `group_members` (leader/member), `group_invites`, `group_tasks`, `meeting_polls`, `poll_votes`, thêm cột `events.poll_id`,
+các hàm `join_group`, `invite_info`, `my_invites`, `group_busy`, `finalize_poll`, và tự bật Realtime cho `poll_votes`.
+
+- **Quyền (RLS)**: chỉ thành viên đọc dữ liệu nhóm; chỉ trưởng nhóm sửa/xóa nhóm, cử/bỏ trưởng nhóm, xóa thành viên, sửa/xóa cuộc vote và Chốt. Thành viên nào cũng thêm/sửa/xóa việc, tạo link mời, tạo cuộc vote.
+- **Mời**: link `/nhom/tham-gia/<mã>` (dùng được 14 ngày) hoặc mời bằng email (chỉ đúng email đó dùng được, một lần; nếu đã cấu hình Gmail thì web gửi thư kèm link, người được mời cũng thấy lời mời ở trang Nhóm của tôi). Mở link khi chưa đăng nhập thì sau khi đăng nhập tự quay lại link.
+- **Phân công** (`/nhom/<id>/phan-cong`): bảng 6 cột, bấm ô nào sửa ô đó, rời ô tự lưu; "+ Thêm việc" tạo dòng ở đầu bảng, Enter để lưu. Xóa có Hoàn tác 10 giây. Lọc "Việc của tôi".
+- **Nhắc hạn**: route `/api/cron/nhac` có sẵn quét thêm `group_tasks`, gửi lúc **7h sáng** (giờ của người nhận) theo kiểu nhắc từng việc; lỡ lượt quét thì gửi bù trong ngày. Quá hạn chưa Xong: từ 7h sáng hôm sau báo một lần cho người làm và trưởng nhóm. Chống gửi trùng bằng `reminder_log` (kind `task`, `task_late`, `poll`). Đổi hạn thì được nhắc lại theo hạn mới.
+- **Lịch / Hôm nay**: việc được giao cho mình hiện là 📌 trong Lịch (theo ngày hạn) và trong thẻ "Việc nhóm được giao cho bạn" ở Hôm nay. Đọc thẳng từ `group_tasks`, không chép sang `events`. Bot Telegram: `/viec`.
+- **Vote giờ họp** (`/nhom/<id>/lich-hop`): lưới tuần 7 cột × ô 1 tiếng (mặc định 7h–22h). Bút Rảnh / Có thể / Tẩy, nhấn giữ kéo chuột để quét; điện thoại chạm từng ô. Ô trùng lịch cá nhân hiện "Bận (lịch)" xám sọc (hàm `group_busy` chỉ trả giờ bận, không trả tiêu đề). Bảng "Khung giờ hợp nhất" xếp theo số người Rảnh rồi Có thể, kèm tên người còn bận và chưa vote, tự cập nhật qua Realtime. "Xem cả nhóm" tô đậm nhạt theo số người rảnh. Trưởng nhóm bấm **Chốt**: buổi họp (loại Họp, nhắc trước 1 tiếng) vào Lịch của mọi thành viên, mọi người nhận email/Telegram; chốt lại thì thay buổi cũ.
+- Lựa chọn nhỏ đã tự quyết: giờ nhắc 7h sáng; người chưa vote nhưng lịch bận ở khung đó được tính là "còn bận"; buổi họp dài hơn 1 tiếng cần rảnh tất cả các ô liền nhau trong cùng ngày.
+- Chế độ thử: dùng được nhóm một người (tạo nhóm, phân công, vote, chốt vào lịch trong trình duyệt); chưa mời được người khác.
+- Mã: `lib/groups.ts` (hàm thuần: trễ hạn, lịch nhắc, xếp hạng khung giờ), `lib/group-store.ts` (lưu dữ liệu), `app/nhom/`, `app/api/nhom/thong-bao` (email mời, báo chốt họp), test `tests/groups.test.ts`.
 ## Khóa học: thư viện, đánh giá, đề xuất, kiểm duyệt (/khoa-hoc)
 File SQL: chạy `supabase/05-khoa-hoc.sql` rồi `supabase/05b-khoa-hoc-mau.sql` (cần chạy `02-nen-tang.sql` trước). Chạy lại nhiều lần không sao.
 - **/khoa-hoc** (khách xem được): thẻ khóa học, lọc theo chủ đề/trình độ/chi phí/ngôn ngữ, tìm kiếm không cần gõ dấu, sắp xếp theo điểm/mới nhất/thời lượng.
