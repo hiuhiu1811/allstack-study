@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/AuthProvider.tsx";
 import { useGroup } from "@/components/GroupContext.tsx";
 import { ymd } from "@/lib/dates.ts";
+import { ago, fileIcon, type GroupFile } from "@/lib/drive.ts";
+import { drive } from "@/lib/drive-client.ts";
 import { groups } from "@/lib/group-store.ts";
 import { isLate, memberName, slotLabel, type GroupTask, type Invite, type Poll } from "@/lib/groups.ts";
 
@@ -18,6 +20,7 @@ export default function GroupOverview() {
   const [tasks, setTasks] = useState<GroupTask[]>([]);
   const [polls, setPolls] = useState<Poll[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
+  const [files, setFiles] = useState<GroupFile[] | null>(null);
   const [name, setName] = useState(group.name);
   const [desc, setDesc] = useState(group.description);
   const [email, setEmail] = useState("");
@@ -33,7 +36,8 @@ export default function GroupOverview() {
     setTasks(t);
     setPolls(p);
     setInvites(i);
-  }, [group.id]);
+    if (!demo) drive.state(group.id).then((s) => setFiles(s.files)).catch(() => setFiles([]));
+  }, [group.id, demo]);
   useEffect(() => { load(); }, [load]);
 
   const act = async (fn: () => Promise<unknown>, ok?: string) => {
@@ -163,6 +167,27 @@ export default function GroupOverview() {
             ))}
           </ul>
           <div className="row" style={{ marginTop: 8 }}><Link className="btn sm" href={`/nhom/${group.id}/lich-hop`}>Mở Lịch họp →</Link></div>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginTop: 12 }}>
+        <h2>File sửa gần đây</h2>
+        {demo ? <div className="muted">Chế độ thử chưa kết nối được Google Drive.</div>
+          : files === null ? <div className="muted">Đang tải…</div>
+          : files.length === 0 ? <div className="muted">Nhóm chưa có file nào trên Drive.</div>
+          : (
+            <ul className="todo">
+              {files.slice(0, 6).map((f) => (
+                <li key={f.id}>
+                  <span style={{ flex: 1 }}>{fileIcon(f.mime_type)} <a href={f.web_view_link} target="_blank" rel="noreferrer">{f.name || "(không tên)"}</a></span>
+                  <span className="muted" style={{ fontSize: 12.5 }}>{ago(f.modified_time, Date.now())}{f.last_editor && ` · ${f.last_editor}`}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        <div className="row" style={{ marginTop: 8 }}>
+          <Link className="btn sm" href={`/nhom/${group.id}/drive`}>Mở Drive nhóm →</Link>
+          <Link className="btn sm" href={`/nhom/${group.id}/dong-gop`}>Xem Đóng góp →</Link>
         </div>
       </div>
     </>

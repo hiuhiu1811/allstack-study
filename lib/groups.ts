@@ -47,6 +47,7 @@ export interface GroupTask {
   due_date: string | null; // YYYY-MM-DD
   status: TaskStatus;
   remind: RemindPlan;
+  done_at?: string | null; // lúc đánh dấu Xong (máy chủ tự ghi, xem supabase/07-drive.sql)
   created_by?: string;
   created_at?: string;
 }
