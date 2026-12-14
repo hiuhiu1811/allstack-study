@@ -24,6 +24,8 @@ async function call<T>(path: string, body: object): Promise<T> {
 
 export interface DriveState {
   configured: boolean;
+  missing: string[];
+  access: string[];
   pickerReady: boolean;
   me: { connected: boolean; email: string };
   drive: { owner_id: string; folder_id: string; folder_name: string; link: string; subfolders: Partial<Record<FolderKey, string>> } | null;

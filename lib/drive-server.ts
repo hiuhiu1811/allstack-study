@@ -15,6 +15,11 @@ export function googleConfigured(): boolean {
   return !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 }
 
+/** Tên các biến môi trường của phần Drive còn thiếu trên máy chủ (để trang Drive nhóm hướng dẫn đúng chỗ). */
+export function missingEnv(): string[] {
+  return ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "NEXT_PUBLIC_GOOGLE_API_KEY", "SUPABASE_SERVICE_ROLE_KEY"].filter((k) => !process.env[k]);
+}
+
 /** Số dự án Google Cloud (phần số đầu của Client ID), Google Picker cần để cấp quyền drive.file cho file được chọn. */
 export function googleAppId(): string {
   return /^(\d+)-/.exec(process.env.GOOGLE_CLIENT_ID ?? "")?.[1] ?? "";

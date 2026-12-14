@@ -74,7 +74,7 @@ export default function GroupDrivePage() {
   return (
     <>
       {msg && <div className={msg.ok ? "ok" : "err"}>{msg.text}{reconnect && <> <button className="btn sm" onClick={connect}>Kết nối Drive lại</button></>}</div>}
-      {!st.configured && <div className="note">Máy chủ chưa cấu hình Google Drive (thiếu GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET). Xem hướng dẫn trong README, mục Drive nhóm.</div>}
+      {st.missing.length > 0 && <SetupGuide missing={st.missing} />}
 
       <div className="grid g2" style={{ marginBottom: 12 }}>
         <div className="card">
@@ -90,6 +90,13 @@ export default function GroupDrivePage() {
                   <li key={s.key}><a href={`https://drive.google.com/drive/folders/${st.drive!.subfolders[s.key]}`} target="_blank" rel="noreferrer">📂 {s.name}</a></li>
                 ))}
               </ul>
+              <div style={{ fontSize: 13, margin: "8px 0" }}>
+                <b>Quyền sửa thư mục:</b>{" "}
+                {members.map((m) => {
+                  const ok = m.user_id === st.drive!.owner_id || st.access.includes(m.user_id);
+                  return <span key={m.user_id} className={"tag " + (ok ? "t-hoc" : "t-han")} style={{ marginRight: 4 }} title={ok ? "Đã có quyền" : "Chưa có quyền: bấm Đồng bộ quyền thành viên"}>{ok ? "✓" : "✗"} {memberName(m)}</span>;
+                })}
+              </div>
               <p className="muted" style={{ fontSize: 12.5 }}>
                 Thành viên vào nhóm được tự cấp quyền chỉnh sửa thư mục này (theo email đăng nhập AllStack), rời nhóm thì tự mất quyền.
               </p>
@@ -208,5 +215,25 @@ export default function GroupDrivePage() {
         <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>Thời gian “Sửa gần nhất” được cập nhật khi trang Đóng góp lấy số liệu mới (mỗi ngày một lần hoặc khi bấm Làm mới).</p>
       </div>
     </>
+  );
+}
+
+// Hướng dẫn cài đặt hiện ngay trên trang khi máy chủ còn thiếu biến môi trường
+function SetupGuide({ missing }: { missing: string[] }) {
+  const origin = typeof window === "undefined" ? "https://allstack-study.vercel.app" : window.location.origin;
+  return (
+    <div className="card" style={{ marginBottom: 12, borderColor: "#e0c200" }}>
+      <h2>Cần cài đặt Google Drive cho web (chủ web làm một lần)</h2>
+      <p>Máy chủ còn thiếu: {missing.map((k) => <code key={k} style={{ marginRight: 6 }}>{k}</code>)}</p>
+      <ol style={{ paddingLeft: 20, lineHeight: 1.6, margin: 0 }}>
+        <li>Mở <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noreferrer">Google Drive API</a> và <a href="https://console.cloud.google.com/apis/library/picker.googleapis.com" target="_blank" rel="noreferrer">Google Picker API</a> (chọn đúng dự án dùng cho đăng nhập Google), bấm <b>Enable</b> ở từng trang.</li>
+        <li>Mở <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Credentials</a>, bấm vào OAuth 2.0 Client ID loại Web (client đang dùng cho đăng nhập). Ở <b>Authorized redirect URIs</b> bấm <b>Add URI</b>, dán <code>{origin}/api/drive/callback</code>, bấm <b>Save</b>. Chép <b>Client ID</b> và <b>Client secret</b> ở cột bên phải.</li>
+        <li>Vẫn ở Credentials: <b>Create credentials &gt; API key</b>, chép key. (Nên bấm vào key: Websites = <code>{origin}/*</code>, API restrictions = Google Picker API.)</li>
+        <li>Mở <a href="https://console.cloud.google.com/auth/scopes" target="_blank" rel="noreferrer">Data access</a> (màn hình đồng ý): <b>Add or remove scopes</b>, tích <code>.../auth/drive.file</code>, <b>Update</b>, <b>Save</b>. Ở <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noreferrer">Audience</a>: thêm email người thử vào <b>Test users</b> (hoặc bấm <b>Publish app</b>).</li>
+        {missing.includes("SUPABASE_SERVICE_ROLE_KEY") && <li>Supabase &gt; <b>Project Settings &gt; API Keys</b>: chép khóa <b>service_role</b> (bấm Reveal). Khóa này cũng cần thêm vào Vercel ở bước sau với tên <code>SUPABASE_SERVICE_ROLE_KEY</code>.</li>}
+        <li>Vercel &gt; dự án allstack-study &gt; <b>Settings &gt; Environment Variables</b>: thêm <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, <code>NEXT_PUBLIC_GOOGLE_API_KEY</code> (tích cả Production và Preview), bấm <b>Save</b>.</li>
+        <li>Vercel &gt; <b>Deployments</b> &gt; bấm ⋯ ở bản trên cùng &gt; <b>Redeploy</b>. Chờ xong (khoảng 1–2 phút) rồi tải lại trang này.</li>
+      </ol>
+    </div>
   );
 }
