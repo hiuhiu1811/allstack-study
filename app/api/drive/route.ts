@@ -10,7 +10,7 @@
 // - disconnect:    ngắt kết nối Drive của tôi
 import {
   accessToken, createFile, createGroupFolder, DriveError, getFile, getGroupDrive, googleAppId, googleConfigured,
-  hasDrive, refreshContrib, syncPerms,
+  hasDrive, missingEnv, refreshContrib, syncPerms,
 } from "@/lib/drive-server.ts";
 import { DOC_KINDS, isDriveId, shouldRefresh, SUBFOLDERS, type DocKind, type FolderKey, type GroupFile } from "@/lib/drive.ts";
 import { callerFrom } from "@/lib/server-auth.ts";
@@ -67,12 +67,15 @@ export async function POST(req: Request) {
     const drive = await getGroupDrive(gid);
 
     if (b.action === "state") {
-      const [mine, { data: files }] = await Promise.all([
+      const [mine, { data: files }, { data: perms }] = await Promise.all([
         googleConfigured() ? hasDrive(who.id) : Promise.resolve({ connected: false, email: "" }),
         sb.from("group_files").select("*").eq("group_id", gid).order("modified_time", { ascending: false, nullsFirst: false }).limit(300),
+        sb.from("group_drive_perms").select("user_id").eq("group_id", gid),
       ]);
       return Response.json({
         configured: googleConfigured(),
+        missing: missingEnv(),
+        access: (perms ?? []).map((p) => p.user_id), // thành viên đã được cấp quyền sửa thư mục nhóm
         pickerReady: !!process.env.NEXT_PUBLIC_GOOGLE_API_KEY,
         me: mine,
         drive: drive && {

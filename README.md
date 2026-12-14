@@ -95,11 +95,18 @@ File SQL: `supabase/07-drive.sql` (chạy sau `06-nhom.sql`, chạy lại không
 - **Kết nối Drive**: `/api/drive/ket-noi` tạo link đồng ý của Google (`access_type=offline`, `prompt=consent`), mã `state` ký HMAC + mã ngẫu nhiên trong cookie để chống giả mạo; Google quay về `/api/drive/callback`, refresh token lưu vào `drive_tokens`.
 - **Tạo thư mục Drive** (trưởng nhóm): thư mục “AllStack - <tên nhóm>” trong Drive của trưởng nhóm, 4 thư mục con: Tài liệu tham khảo, Bản nháp, Bản nộp, Biên bản họp. Thành viên được cấp quyền **chỉnh sửa** theo email đăng nhập AllStack (`permissions.create`, không gửi thư). Vào nhóm (link mời) hoặc rời/bị xóa khỏi nhóm thì web gọi `sync` để cấp/thu hồi; route cron `/api/cron/nhac` còn đồng bộ lại mỗi giờ một lần (chỉ gọi Google khi có khác biệt).
 - **Tạo tài liệu mới**: Docs/Sheets/Slides trong thư mục con đã chọn (tạo bằng Drive của chủ thư mục, nên ai trong nhóm cũng tạo được). **Thêm file từ Drive**: Google Picker (cần người bấm đã kết nối Drive của mình); file chọn giữ nguyên quyền chia sẻ cũ.
-- **Tổng quan nhóm** có thẻ “File sửa gần đây”.
+- **Tổng quan nhóm** có thẻ “File sửa gần đây”. Trang Drive nhóm hiện ai đã / chưa có quyền sửa thư mục (✓ / ✗).
 - **Đóng góp**: bảng theo thành viên: file đã thêm, số lần sửa file (`revisions.list`, chỉ file trong `group_files`; file do web tạo thì bỏ phiên bản đầu là lúc tạo file trống), việc xong đúng hạn / xong trễ / đang trễ, hoạt động gần nhất. Người sửa được nhận theo email (kể cả email Google khác email AllStack của người đã kết nối Drive), rồi theo tên. Số liệu lưu ở `group_contrib_cache`: tự lấy lại khi mở trang nếu đã cũ hơn 1 ngày, nút Làm mới tối đa 5 phút một lần. Trang ghi rõ “chỉ để tham khảo”.
 - Lựa chọn nhỏ đã tự quyết: trang mới “Drive nhóm” trong menu nhóm; chủ thư mục là người bấm Tạo thư mục (đổi trưởng nhóm sau đó thì thư mục vẫn nằm trong Drive người cũ); việc đã Xong từ trước khi có cột `done_at` được tính là đúng hạn; bỏ file khỏi danh sách nhóm không xóa file trong Drive.
 - Chế độ thử: không có Drive; trang Đóng góp vẫn đếm việc đúng hạn / trễ hạn.
 - Biến môi trường: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `NEXT_PUBLIC_GOOGLE_API_KEY` (xem `.env.example`).
+- **Cài đặt một lần** (trang Drive nhóm cũng tự hiện hướng dẫn này khi máy chủ còn thiếu biến):
+  1. Google Cloud Console (đúng dự án dùng cho đăng nhập Google) > APIs & Services > Library: **Enable** Google Drive API và Google Picker API.
+  2. Credentials > OAuth 2.0 Client ID loại Web: thêm Authorized redirect URI `https://allstack-study.vercel.app/api/drive/callback`, Save; chép Client ID và Client secret.
+  3. Credentials > Create credentials > API key (nên giới hạn Websites = `https://allstack-study.vercel.app/*`, API = Google Picker API).
+  4. Màn hình đồng ý (Data access): thêm scope `.../auth/drive.file`; Audience: thêm Test users, hoặc Publish app (ở chế độ Testing, kết nối Drive hết hạn sau 7 ngày).
+  5. Vercel > Settings > Environment Variables: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `NEXT_PUBLIC_GOOGLE_API_KEY` (và `SUPABASE_SERVICE_ROLE_KEY` nếu chưa có), rồi Deployments > Redeploy.
+  6. Supabase > SQL Editor: chạy `supabase/07-drive.sql`.
 - Mã: `lib/drive.ts` (hàm thuần: đếm sửa, so quyền, bảng đóng góp), `lib/drive-server.ts` (gọi Google, chỉ máy chủ), `lib/drive-client.ts` (gọi `/api/drive`, mở Picker), `app/api/drive/`, `app/nhom/[id]/drive`, `app/nhom/[id]/dong-gop`, test `tests/drive.test.ts`.
 
 ## Khóa học: thư viện, đánh giá, đề xuất, kiểm duyệt (/khoa-hoc)
