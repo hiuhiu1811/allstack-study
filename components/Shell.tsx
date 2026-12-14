@@ -38,7 +38,8 @@ function groupSub(path: string): { href: string; label: string; soon?: boolean }
     { href: base, label: "Tổng quan" },
     { href: base + "/phan-cong", label: "Phân công" },
     { href: base + "/lich-hop", label: "Lịch họp" },
-    { href: base + "/dong-gop", label: "Đóng góp", soon: true },
+    { href: base + "/drive", label: "Drive nhóm" },
+    { href: base + "/dong-gop", label: "Đóng góp" },
   ];
 }
 

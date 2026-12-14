@@ -107,6 +107,7 @@ const supaGroups: GroupStore = {
   async removeMember(groupId, userId) {
     const { error } = await supabase!.from("group_members").delete().eq("group_id", groupId).eq("user_id", userId);
     fail(error);
+    await syncDrive(groupId); // thu hồi quyền Drive nhóm của người vừa rời
   },
   async setRole(groupId, userId, role) {
     const { error } = await supabase!.from("group_members").update({ role }).eq("group_id", groupId).eq("user_id", userId);
@@ -135,6 +136,7 @@ const supaGroups: GroupStore = {
   async join(code) {
     const { data, error } = await supabase!.rpc("join_group", { p_code: code });
     fail(error);
+    await syncDrive(data as string); // cấp quyền sửa thư mục Drive nhóm cho người mới vào
     return data as string;
   },
   async myInvites() {
@@ -240,6 +242,11 @@ const supaGroups: GroupStore = {
   },
 };
 
+/** Nhờ máy chủ đồng bộ quyền Drive nhóm theo danh sách thành viên. Lỗi thì bỏ qua (lượt quét hằng ngày sẽ làm lại). */
+async function syncDrive(groupId: string): Promise<void> {
+  await callApi("/api/drive", "POST", { action: "sync", groupId }).catch(() => {});
+}
+
 // ---------------- Chế độ thử (trình duyệt) ----------------
 const DEMO_ME: Me = { id: "demo", name: "Bạn (chế độ thử)", email: "" };
 const K = { groups: "allstack_demo_groups", tasks: "allstack_demo_group_tasks", polls: "allstack_demo_polls", votes: "allstack_demo_poll_votes" };
@@ -305,7 +312,10 @@ const localGroups: GroupStore = {
     save(K.tasks, [...load<GroupTask>(K.tasks), t]);
     return t;
   },
-  async updateTask(id, patch) { save(K.tasks, load<GroupTask>(K.tasks).map((t) => (t.id === id ? { ...t, ...patch } : t))); },
+  async updateTask(id, patch) {
+    const doneAt = (t: GroupTask) => (!patch.status || patch.status === t.status ? t.done_at ?? null : patch.status === "done" ? now() : null);
+    save(K.tasks, load<GroupTask>(K.tasks).map((t) => (t.id === id ? { ...t, ...patch, done_at: doneAt(t) } : t)));
+  },
   async deleteTask(id) { save(K.tasks, load<GroupTask>(K.tasks).filter((t) => t.id !== id)); },
   async restoreTask(t) { save(K.tasks, [...load<GroupTask>(K.tasks), t]); },
   async listPolls(groupId) {

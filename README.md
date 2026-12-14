@@ -3,7 +3,7 @@
 Website hỗ trợ học tập và công việc: lịch cá nhân, nhập lịch bằng chat (không dùng AI), biên bản họp, ghi chú.
 Có đăng nhập Google, hồ sơ/vai trò, nhắc việc qua email và Telegram, bot Telegram.
 Công cụ Word: trình bày tiểu luận, khóa luận (không cần đăng nhập).
-Nhóm: tạo nhóm, mời bằng link/email, phân công việc có nhắc hạn, vote giờ họp. Các phần Đóng góp/Drive nhóm, Khóa học, Văn bản hành chính sẽ làm ở các giai đoạn sau.
+Nhóm: tạo nhóm, mời bằng link/email, phân công việc có nhắc hạn, vote giờ họp. Phần 5B thêm Drive nhóm và thống kê Đóng góp. Văn bản hành chính sẽ làm ở giai đoạn sau.
 Khóa học: thư viện khóa học (khách xem được), đánh giá, bình luận, đề xuất, kiểm duyệt. Các phần Nhóm, Lộ trình học, Văn bản hành chính sẽ làm ở các giai đoạn sau.
 
 Web chạy tại: https://allstack-study.vercel.app
@@ -87,6 +87,21 @@ các hàm `join_group`, `invite_info`, `my_invites`, `group_busy`, `finalize_pol
 - Lựa chọn nhỏ đã tự quyết: giờ nhắc 7h sáng; người chưa vote nhưng lịch bận ở khung đó được tính là "còn bận"; buổi họp dài hơn 1 tiếng cần rảnh tất cả các ô liền nhau trong cùng ngày.
 - Chế độ thử: dùng được nhóm một người (tạo nhóm, phân công, vote, chốt vào lịch trong trình duyệt); chưa mời được người khác.
 - Mã: `lib/groups.ts` (hàm thuần: trễ hạn, lịch nhắc, xếp hạng khung giờ), `lib/group-store.ts` (lưu dữ liệu), `app/nhom/`, `app/api/nhom/thong-bao` (email mời, báo chốt họp), test `tests/groups.test.ts`.
+## Drive nhóm và Đóng góp (/nhom/<id>/drive, /nhom/<id>/dong-gop)
+File SQL: `supabase/07-drive.sql` (chạy sau `06-nhom.sql`, chạy lại không sao). Tạo bảng `drive_tokens` (refresh token, chỉ máy chủ đọc), `group_drive` (thư mục nhóm),
+`group_drive_perms` (quyền đã cấp, chỉ máy chủ), `group_files` (danh sách file), `group_contrib_cache` (số liệu đã lấy từ Google), thêm cột `group_tasks.done_at` (trigger tự ghi lúc bấm Xong).
+
+- **Quyền Google**: chỉ xin `https://www.googleapis.com/auth/drive.file` (file do web tạo hoặc người dùng tự chọn qua Picker), nên không phải qua bước đánh giá bảo mật có phí. Không dùng thư viện Google: gọi REST bằng `fetch`.
+- **Kết nối Drive**: `/api/drive/ket-noi` tạo link đồng ý của Google (`access_type=offline`, `prompt=consent`), mã `state` ký HMAC + mã ngẫu nhiên trong cookie để chống giả mạo; Google quay về `/api/drive/callback`, refresh token lưu vào `drive_tokens`.
+- **Tạo thư mục Drive** (trưởng nhóm): thư mục “AllStack - <tên nhóm>” trong Drive của trưởng nhóm, 4 thư mục con: Tài liệu tham khảo, Bản nháp, Bản nộp, Biên bản họp. Thành viên được cấp quyền **chỉnh sửa** theo email đăng nhập AllStack (`permissions.create`, không gửi thư). Vào nhóm (link mời) hoặc rời/bị xóa khỏi nhóm thì web gọi `sync` để cấp/thu hồi; route cron `/api/cron/nhac` còn đồng bộ lại mỗi giờ một lần (chỉ gọi Google khi có khác biệt).
+- **Tạo tài liệu mới**: Docs/Sheets/Slides trong thư mục con đã chọn (tạo bằng Drive của chủ thư mục, nên ai trong nhóm cũng tạo được). **Thêm file từ Drive**: Google Picker (cần người bấm đã kết nối Drive của mình); file chọn giữ nguyên quyền chia sẻ cũ.
+- **Tổng quan nhóm** có thẻ “File sửa gần đây”.
+- **Đóng góp**: bảng theo thành viên: file đã thêm, số lần sửa file (`revisions.list`, chỉ file trong `group_files`; file do web tạo thì bỏ phiên bản đầu là lúc tạo file trống), việc xong đúng hạn / xong trễ / đang trễ, hoạt động gần nhất. Người sửa được nhận theo email (kể cả email Google khác email AllStack của người đã kết nối Drive), rồi theo tên. Số liệu lưu ở `group_contrib_cache`: tự lấy lại khi mở trang nếu đã cũ hơn 1 ngày, nút Làm mới tối đa 5 phút một lần. Trang ghi rõ “chỉ để tham khảo”.
+- Lựa chọn nhỏ đã tự quyết: trang mới “Drive nhóm” trong menu nhóm; chủ thư mục là người bấm Tạo thư mục (đổi trưởng nhóm sau đó thì thư mục vẫn nằm trong Drive người cũ); việc đã Xong từ trước khi có cột `done_at` được tính là đúng hạn; bỏ file khỏi danh sách nhóm không xóa file trong Drive.
+- Chế độ thử: không có Drive; trang Đóng góp vẫn đếm việc đúng hạn / trễ hạn.
+- Biến môi trường: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `NEXT_PUBLIC_GOOGLE_API_KEY` (xem `.env.example`).
+- Mã: `lib/drive.ts` (hàm thuần: đếm sửa, so quyền, bảng đóng góp), `lib/drive-server.ts` (gọi Google, chỉ máy chủ), `lib/drive-client.ts` (gọi `/api/drive`, mở Picker), `app/api/drive/`, `app/nhom/[id]/drive`, `app/nhom/[id]/dong-gop`, test `tests/drive.test.ts`.
+
 ## Khóa học: thư viện, đánh giá, đề xuất, kiểm duyệt (/khoa-hoc)
 File SQL: chạy `supabase/05-khoa-hoc.sql` rồi `supabase/05b-khoa-hoc-mau.sql` (cần chạy `02-nen-tang.sql` trước). Chạy lại nhiều lần không sao.
 - **/khoa-hoc** (khách xem được): thẻ khóa học, lọc theo chủ đề/trình độ/chi phí/ngôn ngữ, tìm kiếm không cần gõ dấu, sắp xếp theo điểm/mới nhất/thời lượng.

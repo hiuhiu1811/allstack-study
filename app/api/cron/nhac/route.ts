@@ -6,6 +6,7 @@ import { admin, adminConfigured } from "@/lib/supabase-admin.ts";
 import { addDays } from "@/lib/dates.ts";
 import { dateIn, safeTz, startOfDayIso } from "@/lib/tz.ts";
 import type { CalEvent } from "@/lib/types.ts";
+import { googleConfigured, syncPerms } from "@/lib/drive-server.ts";
 import { dueTaskReminders, lateNoticeDue, lateText, memberName, taskReminderText, type GroupTask } from "@/lib/groups.ts";
 
 export const dynamic = "force-dynamic";
@@ -131,7 +132,17 @@ async function run(req: Request) {
     }
   }
 
-  // 4. Dọn dữ liệu cũ
+  // 4. Mỗi giờ một lần: đồng bộ quyền thư mục Drive nhóm (phòng khi web chưa kịp thu hồi lúc có người rời nhóm/xóa tài khoản).
+  // Chỉ gọi Google khi danh sách quyền khác danh sách thành viên.
+  if (googleConfigured() && new Date(now).getUTCMinutes() < 5) {
+    const { data: drives } = await sb.from("group_drive").select("group_id").limit(300);
+    for (const d of drives ?? []) {
+      const r = await syncPerms(d.group_id).catch((e) => ({ errors: [(e as Error).message] }));
+      if (r.errors.length) summary.errors.push(`drive ${d.group_id}: ${r.errors.join("; ")}`);
+    }
+  }
+
+  // 5. Dọn dữ liệu cũ
   const iso = (ms: number) => new Date(ms).toISOString();
   await sb.from("telegram_drafts").delete().lt("created_at", iso(now - 86400_000));
   await sb.from("telegram_link_codes").delete().lt("expires_at", iso(now));
